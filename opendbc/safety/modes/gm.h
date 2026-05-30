@@ -28,6 +28,7 @@ typedef enum {
 } GmHardware;
 static GmHardware gm_hw = GM_ASCM;
 static bool gm_pcm_cruise = false;
+static bool gm_non_acc = false;
 
 static void gm_rx_hook(const CANPacket_t *msg) {
   const int GM_STANDSTILL_THRSLD = 10;  // 0.311kph
@@ -80,7 +81,7 @@ static void gm_rx_hook(const CANPacket_t *msg) {
       gas_pressed = msg->data[5] != 0U;
 
       // enter controls on rising edge of ACC, exit controls when ACC off
-      if (gm_pcm_cruise) {
+      if (gm_pcm_cruise && !gm_non_acc) {
         bool cruise_engaged = (msg->data[1] >> 5) != 0U;
         pcm_cruise_check(cruise_engaged);
       }
@@ -88,6 +89,12 @@ static void gm_rx_hook(const CANPacket_t *msg) {
 
     if (msg->addr == 0xBDU) {
       regen_braking = (msg->data[0] >> 4) != 0U;
+    }
+
+    // Non-ACC cars: derive engagement from the stock non-adaptive cruise control (ECMCruiseControl)
+    if ((msg->addr == 0x3D1U) && gm_non_acc) {
+      bool cruise_engaged = GET_BIT(msg, 39U);  // ECMCruiseControl.CruiseActive
+      pcm_cruise_check(cruise_engaged);
     }
   }
 }
@@ -158,6 +165,7 @@ static bool gm_tx_hook(const CANPacket_t *msg) {
 static safety_config gm_init(uint16_t param) {
   const uint16_t GM_PARAM_HW_CAM = 1;
   const uint16_t GM_PARAM_EV = 4;
+  const uint16_t GM_PARAM_NON_ACC = 8;
 
   // common safety checks assume unscaled integer values
   static const int GM_GAS_TO_CAN = 8;  // 1 / 0.125
@@ -195,6 +203,13 @@ static safety_config gm_init(uint16_t param) {
     {.msg = {{0xBD, 0, 7, 40U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
   };
 
+  // Non-ACC EV cars additionally require ECMCruiseControl (0x3D1), used for engagement
+  static RxCheck gm_non_acc_ev_rx_checks[] = {
+    GM_COMMON_RX_CHECKS
+    {.msg = {{0xBD, 0, 7, 40U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{0x3D1, 0, 8, 10U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+  };
+
   static const CanMsg GM_CAM_TX_MSGS[] = {{0x180, 0, 4, .check_relay = true},  // pt bus
                                           {0x1E1, 2, 7, .check_relay = false}, {0x184, 2, 8, .check_relay = true}};  // camera bus
 
@@ -227,6 +242,12 @@ static safety_config gm_init(uint16_t param) {
   const bool gm_ev = GET_FLAG(param, GM_PARAM_EV);
   if (gm_ev) {
     SET_RX_CHECKS(gm_ev_rx_checks, ret);
+  }
+
+  // Non-ACC cars (lateral only, engagement read from stock cruise). Currently all are EV.
+  gm_non_acc = GET_FLAG(param, GM_PARAM_NON_ACC);
+  if (gm_non_acc) {
+    SET_RX_CHECKS(gm_non_acc_ev_rx_checks, ret);
   }
 
   // ASCM does not forward any messages

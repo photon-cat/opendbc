@@ -3,7 +3,7 @@ from enum import Enum, IntFlag
 
 from opendbc.car import Bus, PlatformConfig, DbcDict, Platforms, CarSpecs
 from opendbc.car.structs import CarParams
-from opendbc.car.docs_definitions import CarDocs, CarFootnote, CarHarness, CarParts, Column
+from opendbc.car.docs_definitions import CarDocs, CarFootnote, CarHarness, CarParts, Column, SupportType
 from opendbc.car.fw_query_definitions import FwQueryConfig, Request, StdQueries
 
 Ecu = CarParams.Ecu
@@ -63,6 +63,7 @@ class GMSafetyFlags(IntFlag):
   HW_CAM = 1
   HW_CAM_LONG = 2
   EV = 4
+  NON_ACC = 8  # car has no ACC; openpilot does lateral only and reads stock cruise for engagement
 
 
 class Footnote(Enum):
@@ -84,6 +85,14 @@ class GMCarDocs(CarDocs):
     else:
       self.footnotes.insert(0, Footnote.SETUP)
       self.car_parts = CarParts.common([CarHarness.obd_ii])
+
+
+@dataclass
+class GMNonAccCarDocs(GMCarDocs):
+  # Non-ACC cars only have stock non-adaptive cruise control; openpilot provides lateral control only.
+  package: str = "No Adaptive Cruise Control (Non-ACC)"
+  support_type: SupportType = SupportType.COMMUNITY
+  support_link: str | None = "community"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -161,6 +170,13 @@ class CAR(Platforms):
       GMCarDocs("Chevrolet Bolt EV 2022-23", "2LT Trim with Adaptive Cruise Control Package"),
     ],
     GMCarSpecs(mass=1669, wheelbase=2.63779, steerRatio=16.8, centerToFrontRatio=0.4, tireStiffnessFactor=1.0),
+  )
+  CHEVROLET_BOLT_NON_ACC_2ND_GEN = GMPlatformConfig(
+    [
+      GMNonAccCarDocs("Chevrolet Bolt EUV LT Non-ACC 2022-23"),
+      GMNonAccCarDocs("Chevrolet Bolt EV LT Non-ACC 2022-23"),
+    ],
+    CHEVROLET_BOLT_EUV.specs,
   )
   CHEVROLET_SILVERADO = GMPlatformConfig(
     [
@@ -270,10 +286,14 @@ FW_QUERY_CONFIG = FwQueryConfig(
 )
 
 # TODO: detect most of these sets live
-EV_CAR = {CAR.CHEVROLET_VOLT, CAR.CHEVROLET_VOLT_2019, CAR.CHEVROLET_BOLT_EUV}
+EV_CAR = {CAR.CHEVROLET_VOLT, CAR.CHEVROLET_VOLT_2019, CAR.CHEVROLET_BOLT_EUV, CAR.CHEVROLET_BOLT_NON_ACC_2ND_GEN}
 
 # We're integrated at the camera with VOACC on these cars (instead of ASCM w/ OBD-II harness)
 CAMERA_ACC_CAR = {CAR.CHEVROLET_BOLT_EUV, CAR.CHEVROLET_SILVERADO, CAR.CHEVROLET_EQUINOX, CAR.CHEVROLET_TRAILBLAZER, CAR.GMC_YUKON}
+
+# Cars with only stock non-adaptive cruise control (no ACC hardware). openpilot does lateral
+# control only and reads the stock cruise state for engagement.
+NON_ACC_CAR = {CAR.CHEVROLET_BOLT_NON_ACC_2ND_GEN}
 
 # Alt ASCMActiveCruiseControlStatus
 ALT_ACCS = {CAR.GMC_YUKON}
