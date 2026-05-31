@@ -243,6 +243,18 @@ class TestGmCameraLongitudinalEVSafety(TestGmCameraLongitudinalSafety, TestGmEVS
   pass
 
 
+class TestGmCameraLongitudinalNonAccSafety(TestGmCameraLongitudinalSafety, TestGmEVSafetyBase):
+  # Non-ACC car with openpilot longitudinal (alpha): identical camera-long actuation
+  # (gas/regen + friction brake), engaged via cruise buttons, with the NON_ACC flag set.
+  def setUp(self):
+    self.packer = CANPackerSafety("gm_global_a_powertrain_generated")
+    self.packer_chassis = CANPackerSafety("gm_global_a_chassis")
+    self.safety = libsafety_py.libsafety
+    self.safety.set_safety_hooks(CarParams.SafetyModel.gm,
+                                 GMSafetyFlags.HW_CAM | GMSafetyFlags.HW_CAM_LONG | GMSafetyFlags.NON_ACC | GMSafetyFlags.EV)
+    self.safety.init_tests()
+
+
 class TestGmIgnition(unittest.TestCase):
   TX_MSGS: list = []
 

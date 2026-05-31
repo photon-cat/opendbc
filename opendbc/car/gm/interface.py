@@ -100,19 +100,36 @@ class CarInterface(CarInterfaceBase):
     ret.longitudinalTuning.kiBP = [5., 35.]
 
     if candidate in NON_ACC_CAR:
-      # Car has no ACC hardware. openpilot provides lateral control only; the stock
-      # non-adaptive cruise control handles speed and is read for engagement (pcmCruise).
+      # Car has no ACC hardware. By default openpilot provides lateral control only and reads the
+      # stock non-adaptive cruise control for engagement (pcmCruise).
+      #
+      # openpilot longitudinal is offered as an alpha feature: when enabled it sends the same
+      # gas/regen (ASCMGasRegenCmd) and friction brake (EBCMFrictionBrakeCmd) commands as a
+      # camera-ACC Bolt EUV running openpilot long. This relies on the ECM/EBCM accepting those
+      # commands without the ACC package, since ACC vs non-ACC is a BCM configuration difference
+      # rather than different actuator firmware. UNVALIDATED on-car -- alpha only.
       ret.networkLocation = NetworkLocation.fwdCamera
       ret.radarUnavailable = True  # no radar
       ret.pcmCruise = True
       ret.openpilotLongitudinalControl = False
-      ret.alphaLongitudinalAvailable = False
+      ret.alphaLongitudinalAvailable = True
       ret.safetyConfigs[0].safetyParam |= GMSafetyFlags.HW_CAM.value
       ret.safetyConfigs[0].safetyParam |= GMSafetyFlags.NON_ACC.value
       ret.minEnableSpeed = 24 * CV.MPH_TO_MS
       ret.minSteerSpeed = 3.0  # m/s, ~6.7 mph
-      # openpilot does not control longitudinal on this car; keep tuning lengths consistent
+
+      # Tuning for openpilot longitudinal (same as camera-ACC GM); also keeps kiV/kiBP lengths consistent
       ret.longitudinalTuning.kiV = [2.0, 1.5]
+      ret.stoppingDecelRate = 2.0  # reach brake quickly after enabling
+      ret.vEgoStopping = 0.25
+      ret.vEgoStarting = 0.25
+
+      if alpha_long:
+        # openpilot longitudinal: engage via cruise buttons (the stock non-adaptive cruise is
+        # superseded by openpilot's gas/regen + friction brake commands at the ECM/EBCM).
+        ret.pcmCruise = False
+        ret.openpilotLongitudinalControl = True
+        ret.safetyConfigs[0].safetyParam |= GMSafetyFlags.HW_CAM_LONG.value
 
     elif candidate in (CAMERA_ACC_CAR | SDGM_CAR):
       ret.alphaLongitudinalAvailable = candidate not in SDGM_CAR

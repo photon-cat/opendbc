@@ -142,11 +142,16 @@ class CarState(CarStateBase):
       if self.CP.carFingerprint not in SDGM_CAR:
         ret.stockAeb = cam_cp.vl["AEBCmd"]["AEBCmdActive"] != 0
 
-    # Non-ACC cars have no ACC status message; derive engagement from the stock
-    # non-adaptive cruise control. The ACC fault checks above do not apply.
+    # Non-ACC cars have no ACC status message. The ACC cruise-state fault check above does not apply.
     if self.CP.carFingerprint in NON_ACC_CAR:
-      ret.cruiseState.enabled = pt_cp.vl["ECMCruiseControl"]["CruiseActive"] != 0
-      ret.accFaulted = False
+      if self.CP.pcmCruise:
+        # Lateral only: derive engagement from the stock non-adaptive cruise control.
+        ret.cruiseState.enabled = pt_cp.vl["ECMCruiseControl"]["CruiseActive"] != 0
+        ret.accFaulted = False
+      else:
+        # openpilot longitudinal: engagement is via cruise buttons. Keep only the friction
+        # brake availability fault, which is relevant when openpilot commands the brakes.
+        ret.accFaulted = pt_cp.vl["EBCMFrictionBrakeStatus"]["FrictionBrakeUnavailable"] == 1
 
     if self.CP.enableBsm:
       ret.leftBlindspot = pt_cp.vl["BCMBlindSpotMonitor"]["LeftBSM"] == 1

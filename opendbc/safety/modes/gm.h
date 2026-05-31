@@ -91,8 +91,9 @@ static void gm_rx_hook(const CANPacket_t *msg) {
       regen_braking = (msg->data[0] >> 4) != 0U;
     }
 
-    // Non-ACC cars: derive engagement from the stock non-adaptive cruise control (ECMCruiseControl)
-    if ((msg->addr == 0x3D1U) && gm_non_acc) {
+    // Non-ACC cars in lateral-only mode: derive engagement from the stock non-adaptive cruise
+    // control (ECMCruiseControl). In longitudinal mode (gm_cam_long) engagement is button-based.
+    if ((msg->addr == 0x3D1U) && gm_non_acc && gm_pcm_cruise) {
       bool cruise_engaged = GET_BIT(msg, 39U);  // ECMCruiseControl.CruiseActive
       pcm_cruise_check(cruise_engaged);
     }
