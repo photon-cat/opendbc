@@ -74,7 +74,8 @@ def create_friction_brake_command(packer, bus, apply_brake, idx, enabled, near_s
   mode = 0x1
 
   # TODO: Understand this better. Volts and ICE Camera ACC cars are 0x1 when enabled with no brake
-  if enabled and CP.carFingerprint in (CAR.CHEVROLET_BOLT_EUV,):
+  # The Non-ACC Bolt shares the Bolt EUV's EBCM/iBooster, so it uses the same idle friction brake mode.
+  if enabled and CP.carFingerprint in (CAR.CHEVROLET_BOLT_EUV, CAR.CHEVROLET_BOLT_NON_ACC_2ND_GEN):
     mode = 0x9
 
   if apply_brake > 0:
